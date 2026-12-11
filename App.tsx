@@ -1,12 +1,131 @@
+import { Asset } from 'expo-asset';
+import { Directory, File, Paths } from 'expo-file-system';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Button, StatusBar as NativeStatusBar, StyleSheet, Text, View } from 'react-native';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import viewerModule from './assets/viewer/index.html';
+import modelModule from './assets/viewer/avatar.vrm';
+
+const expressionButtons = [
+  ['neutral', '通常'],
+  ['happy', '笑顔'],
+  ['angry', '怒り'],
+  ['sad', '悲しみ'],
+  ['relaxed', '穏やか'],
+  ['surprised', '驚き'],
+] as const;
+
+async function prepareViewer() {
+  const assets = [Asset.fromModule(viewerModule), Asset.fromModule(modelModule)];
+  await Promise.all(assets.map((asset) => asset.downloadAsync()));
+  const directory = new Directory(Paths.cache, 'vrm-viewer', assets.map((asset) => asset.hash).join('-'));
+  directory.create({ idempotent: true, intermediates: true });
+
+  for (const [index, name] of ['index.html', 'avatar.vrm'].entries()) {
+    const assetUri = assets[index].localUri;
+    if (!assetUri) throw new Error(`${name} の保存先を取得できませんでした。`);
+    const destination = new File(directory, name);
+    if (!destination.exists) new File(assetUri).copy(destination);
+  }
+
+  return new File(directory, 'index.html').uri;
+}
+
+type ViewerState =
+  | { type: 'loading' }
+  | { type: 'ready'; expressions: string[] }
+  | { type: 'error'; message: string };
 
 export default function App() {
+  const webView = useRef<WebView<unknown>>(null);
+  const [uri, setUri] = useState<string>();
+  const [generation, setGeneration] = useState(0);
+  const [state, setState] = useState<ViewerState>({ type: 'loading' });
+  const [expression, setExpression] = useState('neutral');
+
+  useEffect(() => {
+    let active = true;
+    prepareViewer().then(
+      (viewerUri) => { if (active) setUri(viewerUri); },
+      (reason: unknown) => {
+        if (active) setState({
+          type: 'error',
+          message: reason instanceof Error ? reason.message : String(reason),
+        });
+      },
+    );
+    return () => { active = false; };
+  }, [generation]);
+
+  function onMessage(event: WebViewMessageEvent) {
+    try {
+      const message = JSON.parse(event.nativeEvent.data);
+      if (message?.type === 'ready' && Array.isArray(message.expressions)) {
+        setState({
+          type: 'ready',
+          expressions: message.expressions.filter((name: unknown): name is string => typeof name === 'string'),
+        });
+      } else if (message?.type === 'error' && typeof message.message === 'string') {
+        setState({ type: 'error', message: message.message });
+      }
+    } catch {
+      setState({ type: 'error', message: '描画画面から無効なメッセージを受信しました。' });
+    }
+  }
+
+  function selectExpression(name: string) {
+    webView.current?.injectJavaScript(`window.setVrmExpression(${JSON.stringify(name)}); true;`);
+    setExpression(name);
+  }
+
+  function recreateViewer() {
+    setUri(undefined);
+    setState({ type: 'loading' });
+    setExpression('neutral');
+    setGeneration((value) => value + 1);
+  }
+
   return (
     <View style={styles.container}>
+      <StatusBar style="dark" />
       <Text accessibilityRole="header" style={styles.title}>VRMチャット</Text>
-      <Text>Phase 1 · Android 起動確認</Text>
-      <StatusBar style="auto" />
+      <View style={styles.viewer}>
+        {uri && (
+          <WebView<unknown>
+            key={generation}
+            ref={webView}
+            source={{ uri }}
+            originWhitelist={['file://']}
+            onShouldStartLoadWithRequest={(request) => request.url === uri}
+            allowFileAccess
+            allowFileAccessFromFileURLs
+            onMessage={onMessage}
+            onError={({ nativeEvent }) => setState({ type: 'error', message: nativeEvent.description })}
+            onRenderProcessGone={() => setState({ type: 'error', message: '描画プロセスが終了しました。' })}
+            style={styles.webView}
+          />
+        )}
+        {state.type !== 'ready' && (
+          <View style={styles.overlay}>
+            <Text accessibilityLiveRegion="polite">
+              {state.type === 'error' ? `モデルを表示できませんでした。\n${state.message}` : 'モデルを読み込み中…'}
+            </Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.actions}>
+        {expressionButtons.map(([name, label]) => (
+          <Button
+            key={name}
+            title={label}
+            color={expression === name ? '#2752a1' : '#49617f'}
+            disabled={state.type !== 'ready' || (name !== 'neutral' && !state.expressions.includes(name))}
+            onPress={() => selectExpression(name)}
+          />
+        ))}
+        <Button title="再読み込み" onPress={recreateViewer} />
+      </View>
     </View>
   );
 }
@@ -15,12 +134,34 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingTop: (NativeStatusBar.currentHeight ?? 0) + 12,
+    paddingBottom: 32,
+    paddingHorizontal: 16,
     gap: 12,
   },
   title: {
     fontSize: 24,
     fontWeight: '600',
+  },
+  viewer: {
+    flex: 1,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#e8eff7',
+  },
+  webView: {
+    backgroundColor: '#e8eff7',
+  },
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: '#e8eff7',
+  },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
 });
