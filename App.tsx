@@ -9,6 +9,8 @@ import modelModule from './assets/viewer/avatar.vrm';
 import { Chat } from './chat/Chat';
 import type { Expression } from './chat/emotion';
 import { dummyProvider } from './chat/provider';
+import { createOnDeviceProvider } from './chat/on-device';
+import { createRemoteProvider } from './chat/remote';
 
 const expressionButtons = [
   ['neutral', '通常'],
@@ -41,11 +43,23 @@ type ViewerState =
   | { type: 'error'; message: string };
 
 export default function App() {
+  const [{ provider, engine }] = useState(() => {
+    const remoteUrl = process.env.EXPO_PUBLIC_LLM_BASE_URL;
+    const remoteModel = process.env.EXPO_PUBLIC_LLM_MODEL;
+    if (remoteUrl && remoteModel) {
+      return { provider: createRemoteProvider(remoteUrl, remoteModel), engine: '自宅 PC' };
+    }
+    const model = new File(Paths.document, 'chat-model.gguf');
+    return model.exists
+      ? { provider: createOnDeviceProvider(model.uri), engine: '端末内モデル' }
+      : { provider: dummyProvider, engine: 'ダミー応答' };
+  });
   const webView = useRef<WebView<unknown>>(null);
   const [uri, setUri] = useState<string>();
   const [generation, setGeneration] = useState(0);
   const [state, setState] = useState<ViewerState>({ type: 'loading' });
   const [expression, setExpression] = useState<Expression>('neutral');
+  const [speechActive, setSpeechActive] = useState(false);
   const displayedExpression = state.type === 'ready' && state.expressions.includes(expression)
     ? expression
     : 'neutral';
@@ -86,6 +100,12 @@ export default function App() {
     }
   }, [displayedExpression, state]);
 
+  useEffect(() => {
+    if (state.type === 'ready') {
+      webView.current?.injectJavaScript(`window.setVrmSpeechActive(${speechActive}); true;`);
+    }
+  }, [speechActive, state]);
+
   function recreateViewer() {
     setUri(undefined);
     setState({ type: 'loading' });
@@ -96,7 +116,10 @@ export default function App() {
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
-      <Text accessibilityRole="header" style={styles.title}>VRMチャット</Text>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={styles.title}>VRMチャット</Text>
+        <Text style={styles.engine}>{engine}</Text>
+      </View>
       <View style={styles.viewer}>
         {uri && (
           <WebView<unknown>
@@ -133,7 +156,7 @@ export default function App() {
         ))}
         <Button title="再読み込み" onPress={recreateViewer} />
       </View>
-      <Chat provider={dummyProvider} onExpression={setExpression} />
+      <Chat provider={provider} onExpression={setExpression} onSpeechActive={setSpeechActive} />
     </View>
   );
 }
@@ -150,6 +173,14 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 24,
     fontWeight: '600',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  engine: {
+    color: '#49617f',
   },
   viewer: {
     flex: 1,

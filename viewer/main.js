@@ -82,12 +82,23 @@ async function start() {
     }
   };
 
+  let speechStartedAt;
+  window.setVrmSpeechActive = (active) => {
+    speechStartedAt = active ? (speechStartedAt ?? performance.now()) : undefined;
+    if (!active) manager?.setValue('aa', 0);
+  };
+
   let previous = performance.now();
   let nextBlink = previous + 1600;
   renderer.setAnimationLoop((now) => {
     const blinkPhase = (now - nextBlink) / 170;
     const blink = blinkPhase >= 0 && blinkPhase < 1 ? Math.sin(blinkPhase * Math.PI) : 0;
     manager?.setValue('blink', blink);
+    if (speechStartedAt !== undefined) {
+      const elapsed = Math.max(0, now - speechStartedAt) / 1000;
+      const opening = Math.abs(Math.sin(elapsed * Math.PI * 4.4));
+      manager?.setValue('aa', 0.65 * opening);
+    }
     if (blinkPhase >= 1) nextBlink = now + 2200 + Math.random() * 1400;
     vrm.update(Math.min((now - previous) / 1000, 0.05));
     previous = now;
