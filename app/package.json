@@ -25,6 +25,11 @@
     "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.8"
+    }
+  },
   "scripts": {
     "prepare:viewer": "node scripts/prepare-viewer.mjs",
     "prestart": "npm run prepare:viewer",
