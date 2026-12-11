@@ -3,8 +3,7 @@ import {
   Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-
-const expressions = ['happy', 'angry', 'sad', 'relaxed', 'surprised'];
+import { expressions } from '../chat/emotion';
 
 function send(message) {
   window.ReactNativeWebView.postMessage(JSON.stringify(message));
@@ -57,7 +56,7 @@ async function start() {
   const head = vrm.humanoid.getRawBoneNode('head').getWorldPosition(new Vector3());
   const torso = Math.max(head.y - hip.y, 0.2);
   const focus = head.clone();
-  focus.y -= torso * 0.15;
+  focus.y -= torso * 0.07;
   const camera = new PerspectiveCamera(31, 1, 0.01, 100);
 
   function resize() {
@@ -74,7 +73,7 @@ async function start() {
   window.addEventListener('resize', resize);
 
   const manager = vrm.expressionManager;
-  const supported = expressions.filter((name) => manager?.getExpression(name));
+  const supported = expressions.filter((name) => name !== 'neutral' && manager?.getExpression(name));
   window.setVrmExpression = (name) => {
     if (name === 'neutral' || supported.includes(name)) {
       for (const expression of supported) {

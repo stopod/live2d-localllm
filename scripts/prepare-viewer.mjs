@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const output = new URL('../assets/viewer/', import.meta.url);
-const model = process.argv[2] || process.env.VRM_MODEL_PATH || 'C:/vroid-vrm/文化的な生活.vrm';
+const model = process.argv[2] || process.env.VRM_MODEL_PATH || 'C:/vroid-vrm/20260107.vrm';
 
 await mkdir(output, { recursive: true });
 try {

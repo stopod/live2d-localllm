@@ -6,6 +6,9 @@ import { Button, StatusBar as NativeStatusBar, StyleSheet, Text, View } from 're
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import viewerModule from './assets/viewer/index.html';
 import modelModule from './assets/viewer/avatar.vrm';
+import { Chat } from './chat/Chat';
+import type { Expression } from './chat/emotion';
+import { dummyProvider } from './chat/provider';
 
 const expressionButtons = [
   ['neutral', '通常'],
@@ -42,7 +45,10 @@ export default function App() {
   const [uri, setUri] = useState<string>();
   const [generation, setGeneration] = useState(0);
   const [state, setState] = useState<ViewerState>({ type: 'loading' });
-  const [expression, setExpression] = useState('neutral');
+  const [expression, setExpression] = useState<Expression>('neutral');
+  const displayedExpression = state.type === 'ready' && state.expressions.includes(expression)
+    ? expression
+    : 'neutral';
 
   useEffect(() => {
     let active = true;
@@ -74,10 +80,11 @@ export default function App() {
     }
   }
 
-  function selectExpression(name: string) {
-    webView.current?.injectJavaScript(`window.setVrmExpression(${JSON.stringify(name)}); true;`);
-    setExpression(name);
-  }
+  useEffect(() => {
+    if (state.type === 'ready') {
+      webView.current?.injectJavaScript(`window.setVrmExpression(${JSON.stringify(displayedExpression)}); true;`);
+    }
+  }, [displayedExpression, state]);
 
   function recreateViewer() {
     setUri(undefined);
@@ -119,13 +126,14 @@ export default function App() {
           <Button
             key={name}
             title={label}
-            color={expression === name ? '#2752a1' : '#49617f'}
+            color={displayedExpression === name ? '#2752a1' : '#49617f'}
             disabled={state.type !== 'ready' || (name !== 'neutral' && !state.expressions.includes(name))}
-            onPress={() => selectExpression(name)}
+            onPress={() => setExpression(name)}
           />
         ))}
         <Button title="再読み込み" onPress={recreateViewer} />
       </View>
+      <Chat provider={dummyProvider} onExpression={setExpression} />
     </View>
   );
 }
