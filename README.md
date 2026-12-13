@@ -18,3 +18,7 @@ npm.cmd run android -- --device
 ```
 
 最初はダミー応答で画面を確認できます。PC 推論や VOICEVOX を使う場合は、[USB 接続の設定](docs/phase-2.md#自宅-pc-モードの実機検証)を参照してください。VRM、GGUF、ローカル設定は各自の環境に用意します。
+
+https://github.com/user-attachments/assets/6df9a4b9-1d5e-4352-9656-404b3c049361
+
+
